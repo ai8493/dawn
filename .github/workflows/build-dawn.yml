@@ -1,0 +1,65 @@
+name: Build Dawn (VS 2022)
+
+on:
+  workflow_dispatch:      # 手动触发，避免每次 push 都跑
+  # push:
+  #   branches: [ main ]   # 想自动跑就取消注释
+
+jobs:
+  build:
+    runs-on: windows-2022      # 关键：自带 VS 2022 (17.x)
+    timeout-minutes: 180
+
+    steps:
+      # ---------- 1. 拉源码 ----------
+      - name: Checkout Dawn
+        uses: actions/checkout@v4
+        with:
+          repository: google/dawn
+          ref: main                # 建议改成具体 commit，保证可复现
+          path: dawn
+          # 不要开 submodules，依赖由下面的脚本自己拉
+
+      # ---------- 2. 拉依赖（只走 git，不碰 CIPD）----------
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Fetch dependencies
+        working-directory: dawn
+        run: python python/fetch_dawn_dependencies.py
+
+      # ---------- 3. 用 VS 2022 配置 ----------
+      - name: Configure
+        working-directory: dawn
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DDAWN_BUILD_TESTS=OFF `
+            -DDAWN_BUILD_BENCHMARKS=OFF `
+            -DDAWN_BUILD_SAMPLES=OFF `
+            -DDAWN_BUILD_NODE_BINDINGS=OFF `
+            -DDAWN_ENABLE_INSTALL=ON `
+            -DDAWN_FETCH_DEPENDENCIES=OFF `
+            -DDAWN_ENABLE_VULKAN=OFF
+
+      # ---------- 4. 编译 ----------
+      - name: Build
+        working-directory: dawn
+        run: cmake --build build --config Release --parallel 2
+
+      # ---------- 5. 安装 + 打包 ----------
+      - name: Install
+        working-directory: dawn
+        run: cmake --install build --config Release --prefix install
+
+      - name: Package
+        working-directory: dawn
+        run: tar -czf dawn-vs2022-x64.tar.gz -C install .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dawn-vs2022-x64
+          path: dawn/dawn-vs2022-x64.tar.gz
+          retention-days: 30
