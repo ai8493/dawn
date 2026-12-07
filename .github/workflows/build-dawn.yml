@@ -19,14 +19,14 @@ jobs:
           fetch-depth: 1                # 浅克隆，省时间
 
       # ---------- 2. 拉依赖 ----------
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
       - name: Fetch dependencies
-        working-directory: dawn
-        run: python python/fetch_dawn_dependencies.py
+        shell: pwsh
+        run: |
+          $script = Get-ChildItem -Recurse -Filter fetch_dawn_dependencies.py | Select-Object -First 1
+          if (-not $script) { throw "找不到 fetch_dawn_dependencies.py，检查 checkout 是否成功" }
+          Write-Host "找到脚本: $($script.FullName)"
+          Push-Location (Split-Path $script.DirectoryName -Parent)   # 切到仓库根目录
+          python $script.FullName
 
       # ---------- 3. 记录版本号 ----------
       - name: Record commit
